@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/dustin/go-humanize"
 
 	"github.com/seaweedfs/seaweedfs/weed/glog"
 	ui "github.com/seaweedfs/seaweedfs/weed/server/filer_ui"
@@ -81,6 +84,30 @@ func (fs *FilerServer) listDirectoryHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// Folder sizes (recursive sum of file sizes), HTML view only.
+	dirSizes := map[string]string{}
+	var folderTotal uint64
+	folderComplete := !shouldDisplayLoadMore
+	deadline := time.Now().Add(dirSizeBudget)
+	for _, entry := range entries {
+		if !entry.IsDirectory() {
+			folderTotal += entry.Size()
+			continue
+		}
+		size, complete := fs.dirSize(ctx, entry.FullPath, deadline)
+		folderTotal += size
+		folderComplete = folderComplete && complete
+		if complete {
+			dirSizes[entry.Name()] = humanize.Bytes(size)
+		} else {
+			dirSizes[entry.Name()] = "≥ " + humanize.Bytes(size)
+		}
+	}
+	folderSize := humanize.Bytes(folderTotal)
+	if !folderComplete {
+		folderSize = "≥ " + folderSize
+	}
+
 	err = ui.StatusTpl.Execute(w, struct {
 		Version               string
 		Path                  string
@@ -91,6 +118,8 @@ func (fs *FilerServer) listDirectoryHandler(w http.ResponseWriter, r *http.Reque
 		ShouldDisplayLoadMore bool
 		EmptyFolder           bool
 		ShowDirectoryDelete   bool
+		DirSizes              map[string]string
+		FolderSize            string
 	}{
 		version.Version(),
 		path,
@@ -101,6 +130,8 @@ func (fs *FilerServer) listDirectoryHandler(w http.ResponseWriter, r *http.Reque
 		shouldDisplayLoadMore,
 		emptyFolder,
 		fs.option.ShowUIDirectoryDelete,
+		dirSizes,
+		folderSize,
 	})
 	if err != nil {
 		glog.V(0).InfofCtx(ctx, "Template Execute Error: %v", err)

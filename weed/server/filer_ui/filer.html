@@ -96,6 +96,7 @@
                 </label>
             </div>
             <ol class="breadcrumb">
+            {{ if not .EmptyFolder }}<span class="pull-right text-muted" style="margin-right:12px">{{ .FolderSize }}</span>{{ end }}
             {{ range $entry := .Breadcrumbs }}
             <li><a href="{{ printpath $entry.Link }}">
                 {{ $entry.Name }}
@@ -117,6 +118,7 @@
             <table width="100%" class="table table-hover">
                 {{ $path := .Path }}
                 {{ $showDirDel := .ShowDirectoryDelete }}
+                {{ $dirSizes := .DirSizes }}
                 {{ range $entry_index, $entry := .Entries }}
                 <tr>
                     <td>
@@ -137,7 +139,9 @@
                         {{ end }}
                     </td>
                     <td align="right" nowrap>
-                        {{ if not $entry.IsDirectory }}
+                        {{ if $entry.IsDirectory }}
+                        {{ index $dirSizes $entry.Name }}&nbsp;
+                        {{ else }}
                         {{ $entry.Size | humanizeBytes }}&nbsp;
                         {{ end }}
                     </td>
